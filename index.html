@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' 'unsafe-eval'; connect-src 'self' ws: wss: http: https:; media-src 'self' mediastream: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com;">
+  <title>RemoteDesk</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0a0c10; --surface: #12151c; --surface2: #1a1e28;
+      --border: #252a38; --border2: #2e3447;
+      --accent: #4f7bff; --accent-dim: rgba(79,123,255,0.12);
+      --success: #22c55e; --danger: #ef4444; --warning: #f59e0b;
+      --text: #e8eaf0; --text2: #8b90a0; --text3: #4a4f62;
+      --mono: 'Space Mono', monospace; --sans: 'DM Sans', sans-serif;
+      --r: 10px; --r-sm: 6px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; overflow: hidden; }
+    body { font-family: var(--sans); background: var(--bg); color: var(--text);
+           display: flex; flex-direction: column; user-select: none; }
+
+    /* ── TITLEBAR ─────────────────────────────────── */
+    #titlebar {
+      height: 40px; background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center;
+      padding: 0 14px; gap: 12px;
+      -webkit-app-region: drag; flex-shrink: 0;
+    }
+    .tb-logo { font-family: var(--mono); font-size: 13px;
+               display: flex; align-items: center; gap: 8px; }
+    .tb-dot { width: 7px; height: 7px; border-radius: 50%;
+              background: var(--accent); box-shadow: 0 0 7px var(--accent); }
+    .tb-right { margin-left: auto; display: flex; align-items: center; gap: 10px;
+                -webkit-app-region: no-drag; }
+    .status-pill { display: flex; align-items: center; gap: 6px;
+                   background: var(--surface2); border: 1px solid var(--border);
+                   border-radius: 20px; padding: 4px 10px;
+                   font-size: 11px; font-family: var(--mono); color: var(--text2); }
+    .s-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text3);
+             transition: background 0.3s, box-shadow 0.3s; }
+    .s-dot.ok   { background: var(--success); box-shadow: 0 0 5px var(--success); }
+    .s-dot.warn { background: var(--warning); animation: blink 1s infinite; }
+    .s-dot.err  { background: var(--danger); }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+    /* ── LAYOUT ───────────────────────────────────── */
+    #app { flex: 1; display: flex; overflow: hidden; }
+
+    /* ── SIDEBAR ──────────────────────────────────── */
+    #sidebar {
+      width: 260px; flex-shrink: 0;
+      background: var(--surface); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; overflow-y: auto;
+    }
+    .sb-section { padding: 16px; border-bottom: 1px solid var(--border); }
+    .sb-label { font-size: 10px; font-family: var(--mono); color: var(--text3);
+                letter-spacing: .1em; text-transform: uppercase; margin-bottom: 10px; }
+
+    /* Tabs */
+    .tab-row { display: flex; gap: 4px; margin-bottom: 14px; }
+    .tab { flex: 1; padding: 7px; border-radius: var(--r-sm); border: none;
+           cursor: pointer; font-family: var(--sans); font-size: 12px; font-weight: 500;
+           background: var(--surface2); color: var(--text2); transition: all .2s; }
+    .tab.active { background: var(--accent); color: #fff; }
+
+    /* Role cards */
+    .role-row { display: flex; gap: 8px; }
+    .role-card { flex: 1; padding: 12px 8px; border-radius: var(--r-sm); cursor: pointer;
+                 border: 1px solid var(--border); background: var(--surface2);
+                 text-align: center; transition: all .2s; }
+    .role-card:hover { border-color: var(--border2); }
+    .role-card.sel { border-color: var(--accent); background: var(--accent-dim); }
+    .rc-icon { font-size: 22px; margin-bottom: 5px; }
+    .rc-name { font-size: 11px; font-weight: 600; color: var(--text); }
+    .rc-desc { font-size: 10px; color: var(--text2); margin-top: 2px; }
+
+    /* Inputs */
+    .field { margin-bottom: 10px; }
+    .field label { font-size: 10px; font-family: var(--mono); color: var(--text2);
+                   display: block; margin-bottom: 5px; }
+    input[type=text] { width: 100%; background: var(--surface2); border: 1px solid var(--border);
+                       border-radius: var(--r-sm); padding: 9px 11px; color: var(--text);
+                       font-family: var(--mono); font-size: 13px; outline: none; transition: border-color .2s; }
+    input[type=text]:focus { border-color: var(--accent); }
+    input[type=text]::placeholder { color: var(--text3); }
+
+    /* Buttons */
+    .btn { padding: 9px 16px; border-radius: var(--r-sm); border: none; cursor: pointer;
+           font-family: var(--sans); font-size: 12px; font-weight: 500; transition: all .2s; }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover { background: #6b8fff; }
+    .btn-primary:disabled { background: var(--text3); cursor: not-allowed; }
+    .btn-ghost { background: var(--surface2); color: var(--text2);
+                 border: 1px solid var(--border); }
+    .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+    .btn-danger { background: rgba(239,68,68,.12); color: var(--danger);
+                  border: 1px solid rgba(239,68,68,.25); }
+    .btn-danger:hover { background: rgba(239,68,68,.22); }
+    .btn-full { width: 100%; }
+
+    /* Room code */
+    .code-box { background: var(--surface2); border: 1px dashed var(--border2);
+                border-radius: var(--r-sm); padding: 12px; margin-bottom: 10px; }
+    .code-top { font-size: 10px; font-family: var(--mono); color: var(--text2); margin-bottom: 6px; }
+    .code-val { font-family: var(--mono); font-size: 26px; font-weight: 700;
+                color: var(--accent); letter-spacing: .18em; }
+    .copy-btn { background: none; border: 1px solid var(--border); color: var(--text2);
+                border-radius: 5px; padding: 4px 10px; cursor: pointer;
+                font-size: 10px; font-family: var(--mono); margin-top: 8px;
+                transition: all .2s; display: block; width: 100%; }
+    .copy-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .copy-btn.done { border-color: var(--success); color: var(--success); }
+
+    /* Waiting */
+    .waiting { display: flex; align-items: center; gap: 8px;
+               color: var(--text2); font-size: 11px; }
+    .dots span { display: inline-block; width: 4px; height: 4px; border-radius: 50%;
+                 background: var(--accent); margin: 0 1px;
+                 animation: jump 1.2s infinite; }
+    .dots span:nth-child(2) { animation-delay: .2s; }
+    .dots span:nth-child(3) { animation-delay: .4s; }
+    @keyframes jump { 0%,80%,100%{transform:translateY(0)} 40%{transform:translateY(-5px)} }
+
+    /* Source picker */
+    #source-picker { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .src-item { border: 1px solid var(--border); border-radius: var(--r-sm);
+                overflow: hidden; cursor: pointer; transition: border-color .2s; background: var(--surface2); }
+    .src-item:hover { border-color: var(--accent); }
+    .src-item.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+    .src-thumb { width: 100%; aspect-ratio: 16/9; object-fit: cover; display: block; }
+    .src-name { font-size: 10px; color: var(--text2); padding: 5px 6px;
+                white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Log */
+    #log { flex: 1; overflow-y: auto; padding: 10px 14px;
+           font-family: var(--mono); font-size: 10px; color: var(--text2); }
+    .log-l { margin-bottom: 2px; line-height: 1.5; }
+    .log-l.ok   { color: var(--success); }
+    .log-l.err  { color: var(--danger); }
+    .log-l.info { color: var(--accent); }
+    .log-l.warn { color: var(--warning); }
+
+    /* ── MAIN CONTENT ─────────────────────────────── */
+    #content { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+    /* Home screen */
+    #home-screen { flex: 1; display: flex; align-items: center; justify-content: center;
+                   flex-direction: column; gap: 16px; color: var(--text2); }
+    .home-icon { font-size: 52px; opacity: .3; }
+    .home-title { font-size: 15px; color: var(--text3); font-family: var(--mono); }
+
+    /* Viewer */
+    #viewer-wrap { flex: 1; display: none; flex-direction: column; overflow: hidden; }
+    #viewer-toolbar {
+      display: flex; align-items: center; gap: 8px; padding: 8px 14px;
+      background: var(--surface); border-bottom: 1px solid var(--border); flex-shrink: 0;
+    }
+    .vt-info { flex: 1; font-family: var(--mono); font-size: 11px; color: var(--text2); }
+    .quality { display: flex; align-items: center; gap: 5px; font-size: 10px;
+               font-family: var(--mono); color: var(--text2);
+               background: var(--surface2); border: 1px solid var(--border);
+               border-radius: 5px; padding: 4px 9px; }
+    .q-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--success); }
+
+    #video-container { flex: 1; background: #000; position: relative; overflow: hidden;
+                       cursor: none; }
+    #remote-video { width: 100%; height: 100%; object-fit: contain; display: block; }
+    #cursor { position: absolute; width: 14px; height: 14px;
+              border: 2px solid var(--accent); border-radius: 50%;
+              pointer-events: none; transform: translate(-50%,-50%);
+              transition: transform 0.04s; z-index: 10; }
+    #cursor.down { background: rgba(79,123,255,.3); transform: translate(-50%,-50%) scale(.7); }
+
+    /* Host preview */
+    #host-preview { flex: 1; display: none; flex-direction: column; overflow: hidden; }
+    #preview-toolbar { display: flex; align-items: center; gap: 8px; padding: 8px 14px;
+                        background: var(--surface); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+    #local-video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+
+    /* Toast */
+    #toast { position: fixed; bottom: 20px; right: 20px; background: var(--surface2);
+             border: 1px solid var(--border); border-radius: var(--r-sm);
+             padding: 10px 16px; font-size: 12px; font-family: var(--mono);
+             transform: translateY(60px); opacity: 0; transition: all .25s;
+             z-index: 999; max-width: 260px; }
+    #toast.show { transform: translateY(0); opacity: 1; }
+    #toast.ok  { border-color: var(--success); color: var(--success); }
+    #toast.err { border-color: var(--danger); color: var(--danger); }
+
+    /* Robot badge */
+    #robot-badge { padding: 5px 10px; border-radius: 5px; font-size: 10px;
+                   font-family: var(--mono); }
+    #robot-badge.on  { background: rgba(34,197,94,.1); color: var(--success);
+                        border: 1px solid rgba(34,197,94,.3); }
+    #robot-badge.off { background: rgba(239,68,68,.1); color: var(--danger);
+                        border: 1px solid rgba(239,68,68,.25); }
+  </style>
+</head>
+<body>
+
+<!-- TITLEBAR -->
+<div id="titlebar">
+  <div class="tb-logo"><div class="tb-dot"></div>RemoteDesk</div>
+  <div class="tb-right">
+    <div id="robot-badge" class="off">robot: inactiv</div>
+    <div class="status-pill">
+      <div class="s-dot" id="s-dot"></div>
+      <span id="s-txt">deconectat</span>
+    </div>
+  </div>
+</div>
+
+<div id="app">
+
+  <!-- SIDEBAR -->
+  <div id="sidebar">
+
+    <!-- TABS -->
+    <div class="sb-section" style="padding-bottom:12px">
+      <div class="tab-row">
+        <button class="tab active" onclick="showTab('connect')">Conectare</button>
+        <button class="tab" onclick="showTab('sources')">Ecran</button>
+      </div>
+
+      <!-- TAB: CONNECT -->
+      <div id="tab-connect">
+        <div class="sb-label">Rol</div>
+        <div class="role-row" style="margin-bottom:14px">
+          <div class="role-card sel" data-r="host" onclick="setRole('host')">
+            <div class="rc-icon">🖥️</div>
+            <div class="rc-name">Gazdă</div>
+            <div class="rc-desc">Partajez ecranul</div>
+          </div>
+          <div class="role-card" data-r="viewer" onclick="setRole('viewer')">
+            <div class="rc-icon">👁️</div>
+            <div class="rc-name">Vizualizator</div>
+            <div class="rc-desc">Văd ecranul</div>
+          </div>
+        </div>
+
+        <div class="sb-label">Server semnalizare</div>
+        <div class="field">
+          <input type="text" id="srv-url" placeholder="wss://proiect.onrender.com">
+        </div>
+        <button class="btn btn-ghost btn-full" style="margin-bottom:14px" onclick="connectWS()">
+          Conectare server
+        </button>
+
+        <!-- HOST UI -->
+        <div id="host-ui">
+          <div class="sb-label">Sesiune</div>
+          <button class="btn btn-primary btn-full" id="create-btn" onclick="createRoom()">
+            Creează sesiune
+          </button>
+          <div id="room-info" style="display:none; margin-top:12px">
+            <div class="code-box">
+              <div class="code-top">Cod sesiune — trimite vizualizatorului</div>
+              <div class="code-val" id="code-val">------</div>
+              <button class="copy-btn" id="copy-btn" onclick="copyCode()">📋 Copiază codul</button>
+            </div>
+            <div class="waiting" id="wait-msg">
+              <div class="dots"><span></span><span></span><span></span></div>
+              Aștept conexiunea...
+            </div>
+          </div>
+        </div>
+
+        <!-- VIEWER UI -->
+        <div id="viewer-ui" style="display:none">
+          <div class="sb-label">Alătură-te sesiunii</div>
+          <div class="field">
+            <label>Cod sesiune</label>
+            <input type="text" id="room-in" placeholder="ex: AB12CD" maxlength="6"
+              oninput="this.value=this.value.toUpperCase()"
+              onkeydown="if(event.key==='Enter')joinRoom()">
+          </div>
+          <button class="btn btn-primary btn-full" onclick="joinRoom()">Conectează</button>
+        </div>
+      </div>
+
+      <!-- TAB: SOURCES -->
+      <div id="tab-sources" style="display:none">
+        <div class="sb-label">Sursă ecran</div>
+        <button class="btn btn-ghost btn-full" style="margin-bottom:10px" onclick="loadSources()">
+          🔄 Reîncarcă surse
+        </button>
+        <div id="source-picker"></div>
+      </div>
+    </div>
+
+    <!-- DISCONNECT -->
+    <div class="sb-section" id="dc-section" style="display:none">
+      <button class="btn btn-danger btn-full" onclick="disconnect()">⏏ Deconectare</button>
+    </div>
+
+    <!-- LOG -->
+    <div id="log"></div>
+
+  </div>
+
+  <!-- CONTENT -->
+  <div id="content">
+
+    <!-- Home -->
+    <div id="home-screen">
+      <div class="home-icon">🖥️</div>
+      <div class="home-title">RemoteDesk v1.0</div>
+      <div style="font-size:12px;color:var(--text3);text-align:center;max-width:280px;line-height:1.6">
+        Conectează-te la server, alege rolul<br>și pornește o sesiune de acces remote.
+      </div>
+    </div>
+
+    <!-- HOST: preview local -->
+    <div id="host-preview">
+      <div id="preview-toolbar">
+        <span class="vt-info">📡 Partajare activă — vizualizatorul vede ecranul tău</span>
+        <div class="quality">
+          <div class="q-dot" id="hq-dot"></div>
+          <span id="hq-label">Conectare...</span>
+        </div>
+      </div>
+      <video id="local-video" autoplay muted playsinline></video>
+    </div>
+
+    <!-- VIEWER: ecran remote -->
+    <div id="viewer-wrap">
+      <div id="viewer-toolbar">
+        <span class="vt-info" id="vt-info">Ecran remote</span>
+        <div class="quality">
+          <div class="q-dot" id="vq-dot"></div>
+          <span id="vq-label">Bun</span>
+        </div>
+        <button class="btn btn-ghost" onclick="toggleFS()">⛶</button>
+      </div>
+      <div id="video-container" tabindex="0">
+        <video id="remote-video" autoplay playsinline></video>
+        <div id="cursor"></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════
+const api = window.electronAPI;
+let ws = null, myId = null, peerId = null, currentRoom = null;
+let role = 'host', pc = null, localStream = null;
+let selectedSourceId = null;
+let robotAvailable = false;
+
+const ICE = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+];
+
+// ═══════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════
+(async () => {
+  robotAvailable = await api.checkRobot();
+  const badge = document.getElementById('robot-badge');
+  if (robotAvailable) {
+    badge.textContent = '🤖 robot: activ';
+    badge.className = 'on';
+    log('robotjs disponibil — control complet mouse/tastatura', 'ok');
+  } else {
+    badge.textContent = '⚠ robot: inactiv';
+    badge.className = 'off';
+    log('robotjs indisponibil — rulează npm install și rebuild', 'warn');
+  }
+  loadSources();
+})();
+
+// ═══════════════════════════════════════════════════
+// UI HELPERS
+// ═══════════════════════════════════════════════════
+function log(msg, t='') {
+  const b = document.getElementById('log');
+  const d = document.createElement('div');
+  d.className = 'log-l ' + t;
+  const ts = new Date().toLocaleTimeString('ro-RO',{hour12:false});
+  d.textContent = `[${ts}] ${msg}`;
+  b.appendChild(d);
+  b.scrollTop = b.scrollHeight;
+}
+
+function toast(msg, t='') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'show ' + t;
+  setTimeout(() => el.className = '', 2800);
+}
+
+function setStatus(s) {
+  const dot = document.getElementById('s-dot');
+  const txt = document.getElementById('s-txt');
+  dot.className = 's-dot ' + s;
+  txt.textContent = s === 'ok' ? 'conectat' : s === 'warn' ? 'conectare...' : s === 'err' ? 'eroare' : 'deconectat';
+}
+
+function showTab(t) {
+  document.querySelectorAll('.tab').forEach((b,i) => b.classList.toggle('active', (i===0&&t==='connect')||(i===1&&t==='sources')));
+  document.getElementById('tab-connect').style.display = t === 'connect' ? '' : 'none';
+  document.getElementById('tab-sources').style.display = t === 'sources' ? '' : 'none';
+}
+
+function setRole(r) {
+  role = r;
+  document.querySelectorAll('.role-card').forEach(c => c.classList.toggle('sel', c.dataset.r === r));
+  document.getElementById('host-ui').style.display = r === 'host' ? '' : 'none';
+  document.getElementById('viewer-ui').style.display = r === 'viewer' ? '' : 'none';
+}
+
+function showScreen(name) {
+  document.getElementById('home-screen').style.display   = name === 'home'   ? 'flex' : 'none';
+  document.getElementById('host-preview').style.display  = name === 'host'   ? 'flex' : 'none';
+  document.getElementById('viewer-wrap').style.display   = name === 'viewer' ? 'flex' : 'none';
+}
+
+function copyCode() {
+  const code = document.getElementById('code-val').textContent;
+  navigator.clipboard.writeText(code);
+  const btn = document.getElementById('copy-btn');
+  btn.textContent = '✓ Copiat!'; btn.classList.add('done');
+  setTimeout(() => { btn.textContent = '📋 Copiază codul'; btn.classList.remove('done'); }, 2000);
+  toast('Cod copiat!', 'ok');
+}
+
+// ═══════════════════════════════════════════════════
+// SURSE ECRAN (Electron desktopCapturer)
+// ═══════════════════════════════════════════════════
+async function loadSources() {
+  const picker = document.getElementById('source-picker');
+  picker.innerHTML = '<div style="color:var(--text3);font-size:11px">Se încarcă...</div>';
+  const sources = await api.getSources();
+  picker.innerHTML = '';
+  sources.forEach(src => {
+    const div = document.createElement('div');
+    div.className = 'src-item' + (src.id === selectedSourceId ? ' sel' : '');
+    div.innerHTML = `<img class="src-thumb" src="${src.thumbnail}"><div class="src-name">${src.name}</div>`;
+    div.onclick = () => {
+      selectedSourceId = src.id;
+      document.querySelectorAll('.src-item').forEach(i => i.classList.remove('sel'));
+      div.classList.add('sel');
+      log(`Sursă selectată: ${src.name}`, 'info');
+    };
+    picker.appendChild(div);
+  });
+  // Auto-selectează primul ecran
+  if (!selectedSourceId && sources.length > 0) {
+    selectedSourceId = sources[0].id;
+    picker.firstChild.classList.add('sel');
+  }
+}
+
+// ═══════════════════════════════════════════════════
+// WEBSOCKET SIGNALING
+// ═══════════════════════════════════════════════════
+function connectWS() {
+  const url = document.getElementById('srv-url').value.trim();
+  if (!url) { toast('Introdu URL-ul serverului!', 'err'); return; }
+  if (ws) ws.close();
+
+  setStatus('warn');
+  log(`Conectare la ${url}...`, 'info');
+  ws = new WebSocket(url);
+
+  ws.onopen  = () => { setStatus('ok'); log('Server conectat', 'ok'); toast('Server conectat!', 'ok'); };
+  ws.onerror = () => { setStatus('err'); log('Eroare WebSocket', 'err'); };
+  ws.onclose = () => { setStatus(''); log('Deconectat de la server', 'warn'); };
+  ws.onmessage = (e) => handleSignal(JSON.parse(e.data));
+}
+
+function send(data) {
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data));
+}
+
+// ═══════════════════════════════════════════════════
+// SIGNALING
+// ═══════════════════════════════════════════════════
+async function handleSignal(msg) {
+  switch (msg.type) {
+    case 'connected':
+      myId = msg.id;
+      log(`ID meu: ${msg.id}`, 'info');
+      break;
+
+    case 'room-created':
+      currentRoom = msg.room;
+      document.getElementById('code-val').textContent = msg.room;
+      document.getElementById('room-info').style.display = '';
+      document.getElementById('create-btn').style.display = 'none';
+      document.getElementById('dc-section').style.display = '';
+      log(`Cameră creată: ${msg.room}`, 'ok');
+      break;
+
+    case 'room-full':
+      toast('Camera e plină!', 'err'); log('Camera este plină', 'err'); break;
+
+    case 'peer-joined':
+      peerId = msg.peerId;
+      document.getElementById('wait-msg').style.display = 'none';
+      log(`Peer conectat: ${peerId}`, 'ok');
+      toast('Utilizator conectat!', 'ok');
+      if (msg.isInitiator) await startHostCall();
+      break;
+
+    case 'peer-left':
+      log('Peer deconectat', 'warn');
+      toast('Celălalt s-a deconectat', 'err');
+      cleanupPeer();
+      showScreen('home');
+      break;
+
+    case 'offer':      peerId = msg.from; await handleOffer(msg.sdp);      break;
+    case 'answer':     await handleAnswer(msg.sdp);   break;
+    case 'ice-candidate': await handleIce(msg.candidate); break;
+
+    case 'remote-input':
+      if (role === 'host' && robotAvailable) applyInput(msg.input);
+      break;
+  }
+}
+
+// ═══════════════════════════════════════════════════
+// ROOM
+// ═══════════════════════════════════════════════════
+function createRoom() {
+  if (!ws || ws.readyState !== WebSocket.OPEN) { toast('Conectează-te la server!', 'err'); return; }
+  const id = Math.random().toString(36).substring(2,8).toUpperCase();
+  send({ type: 'join', room: id });
+}
+
+function joinRoom() {
+  const room = document.getElementById('room-in').value.trim().toUpperCase();
+  if (room.length < 4) { toast('Cod invalid!', 'err'); return; }
+  if (!ws || ws.readyState !== WebSocket.OPEN) { toast('Conectează-te la server!', 'err'); return; }
+  currentRoom = room;
+  document.getElementById('dc-section').style.display = '';
+  send({ type: 'join', room });
+  log(`Alăturat camerei: ${room}`, 'info');
+}
+
+// ═══════════════════════════════════════════════════
+// WebRTC — HOST
+// ═══════════════════════════════════════════════════
+async function startHostCall() {
+  log('Captură ecran Electron...', 'info');
+  try {
+    // Folosim desktopCapturer via getUserMedia cu sursa selectată
+    const constraints = {
+      audio: false,
+      video: {
+        mandatory: {
+          chromeMediaSource: 'desktop',
+          chromeMediaSourceId: selectedSourceId,
+          maxWidth: 1920, maxHeight: 1080,
+          maxFrameRate: 30,
+        }
+      }
+    };
+    localStream = await navigator.mediaDevices.getUserMedia(constraints);
+
+    // Preview local
+    document.getElementById('local-video').srcObject = localStream;
+    showScreen('host');
+
+    createPC();
+    localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+
+    localStream.getVideoTracks()[0].onended = () => {
+      log('Partajare oprită', 'warn');
+      disconnect();
+    };
+
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    send({ type: 'offer', to: peerId, sdp: offer });
+    log('Offer trimis', 'info');
+  } catch (err) {
+    log(`Eroare captură: ${err.message}`, 'err');
+    toast('Nu s-a putut captura ecranul!', 'err');
+  }
+}
+
+// ═══════════════════════════════════════════════════
+// WebRTC — VIEWER
+// ═══════════════════════════════════════════════════
+async function handleOffer(sdp) {
+  createPC();
+  await pc.setRemoteDescription(new RTCSessionDescription(sdp));
+  const answer = await pc.createAnswer();
+  await pc.setLocalDescription(answer);
+  send({ type: 'answer', to: peerId, sdp: answer });
+  log('Answer trimis', 'info');
+}
+
+async function handleAnswer(sdp) {
+  await pc.setRemoteDescription(new RTCSessionDescription(sdp));
+  log('Answer primit', 'ok');
+}
+
+async function handleIce(candidate) {
+  try { await pc.addIceCandidate(new RTCIceCandidate(candidate)); } catch(e){}
+}
+
+// ═══════════════════════════════════════════════════
+// RTCPeerConnection
+// ═══════════════════════════════════════════════════
+function createPC() {
+  pc = new RTCPeerConnection({ iceServers: ICE });
+
+  pc.onicecandidate = (e) => {
+    if (e.candidate) send({ type: 'ice-candidate', to: peerId, candidate: e.candidate });
+  };
+
+  pc.onconnectionstatechange = () => {
+    log(`WebRTC: ${pc.connectionState}`, pc.connectionState === 'connected' ? 'ok' : '');
+    if (pc.connectionState === 'connected') {
+      if (role === 'viewer') {
+        showScreen('viewer');
+        setupInputCapture();
+        startQualityMonitor();
+      } else {
+        updateHostQuality('connected');
+      }
+    }
+  };
+
+  pc.ontrack = (e) => {
+    if (role === 'viewer') {
+      document.getElementById('remote-video').srcObject = e.streams[0];
+      log('Stream video primit!', 'ok');
+    }
+  };
+}
+
+// ═══════════════════════════════════════════════════
+// INPUT CAPTURE (Viewer → trimite la Host)
+// ═══════════════════════════════════════════════════
+function setupInputCapture() {
+  const vc = document.getElementById('video-container');
+  const cur = document.getElementById('cursor');
+
+  const pos = (e) => {
+    const r = vc.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
+  };
+
+  vc.addEventListener('mousemove', (e) => {
+    const {x,y} = pos(e);
+    const r = vc.getBoundingClientRect();
+    cur.style.left = (x * r.width) + 'px';
+    cur.style.top  = (y * r.height) + 'px';
+    sendInput({ type: 'mousemove', x, y });
+  });
+
+  vc.addEventListener('mousedown', (e) => {
+    cur.classList.add('down');
+    const {x,y} = pos(e);
+    sendInput({ type: 'mousedown', x, y, button: e.button });
+  });
+
+  vc.addEventListener('mouseup', (e) => {
+    cur.classList.remove('down');
+    sendInput({ type: 'mouseup', button: e.button });
+  });
+
+  vc.addEventListener('dblclick', (e) => {
+    const {x,y} = pos(e);
+    sendInput({ type: 'dblclick', x, y, button: e.button });
+  });
+
+  vc.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    sendInput({ type: 'scroll', deltaX: e.deltaX, deltaY: e.deltaY });
+  }, { passive: false });
+
+  vc.addEventListener('keydown', (e) => {
+    e.preventDefault();
+    // Dacă e un singur caracter stampilabil, trimite typeText
+    if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      sendInput({ type: 'typeText', text: e.key });
+    } else {
+      sendInput({ type: 'keydown', key: e.key,
+        ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey, meta: e.metaKey });
+    }
+  });
+
+  vc.focus();
+  log('Capture input activat', 'ok');
+}
+
+function sendInput(input) {
+  if (peerId) send({ type: 'remote-input', to: peerId, input });
+}
+
+// ═══════════════════════════════════════════════════
+// INPUT APPLY (Host — via robotjs)
+// ═══════════════════════════════════════════════════
+async function applyInput(inp) {
+  switch (inp.type) {
+    case 'mousemove':  await api.mouseMove({ x: inp.x, y: inp.y }); break;
+    case 'mousedown':  await api.mouseDown({ x: inp.x, y: inp.y, button: inp.button }); break;
+    case 'mouseup':    await api.mouseUp({ button: inp.button }); break;
+    case 'dblclick':   await api.mouseClick({ x: inp.x, y: inp.y, button: inp.button, double: true }); break;
+    case 'scroll':     await api.mouseScroll({ deltaX: inp.deltaX, deltaY: inp.deltaY }); break;
+    case 'keydown':    await api.keyPress({ key: inp.key, ctrl: inp.ctrl, alt: inp.alt, shift: inp.shift, meta: inp.meta }); break;
+    case 'typeText':   await api.typeText({ text: inp.text }); break;
+  }
+}
+
+// ═══════════════════════════════════════════════════
+// QUALITY MONITOR
+// ═══════════════════════════════════════════════════
+function startQualityMonitor() {
+  const dot = document.getElementById('vq-dot');
+  const lbl = document.getElementById('vq-label');
+  setInterval(async () => {
+    if (!pc) return;
+    const stats = await pc.getStats();
+    stats.forEach(r => {
+      if (r.type === 'inbound-rtp' && r.kind === 'video') {
+        const fps = Math.round(r.framesPerSecond || 0);
+        if (fps >= 20) { dot.style.background = 'var(--success)'; lbl.textContent = fps + 'fps'; }
+        else if (fps > 8) { dot.style.background = 'var(--warning)'; lbl.textContent = fps + 'fps'; }
+        else { dot.style.background = 'var(--danger)'; lbl.textContent = 'Slab'; }
+      }
+    });
+  }, 3000);
+}
+
+function updateHostQuality(state) {
+  const dot = document.getElementById('hq-dot');
+  const lbl = document.getElementById('hq-label');
+  if (state === 'connected') { dot.style.background = 'var(--success)'; lbl.textContent = 'Conectat'; }
+  else { dot.style.background = 'var(--warning)'; lbl.textContent = 'Conectare...'; }
+}
+
+// ═══════════════════════════════════════════════════
+// MISC
+// ═══════════════════════════════════════════════════
+function toggleFS() {
+  const el = document.getElementById('viewer-wrap');
+  if (!document.fullscreenElement) el.requestFullscreen();
+  else document.exitFullscreen();
+}
+
+function disconnect() {
+  cleanupPeer();
+  document.getElementById('dc-section').style.display = 'none';
+  document.getElementById('create-btn').style.display = '';
+  document.getElementById('room-info').style.display = 'none';
+  showScreen('home');
+  toast('Deconectat', '');
+  log('Sesiune închisă', 'warn');
+}
+
+function cleanupPeer() {
+  if (pc) { pc.close(); pc = null; }
+  if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+  peerId = null;
+}
+
+// Init
+setRole('host');
+log('RemoteDesk Electron pornit', 'info');
+log('Configurează serverul și conectează-te pentru a începe.', '');
+</script>
+</body>
+</html>
